@@ -205,7 +205,9 @@ class SmartModule(Module):
                     f" for '{self._module}'"
                 )
 
-        filtered_data = {k: v for k, v in dev._last_update.items() if k in q_keys}
+        filtered_data: dict[str, dict[str, Any] | SmartErrorCode] = {
+            k: v for k, v in dev._last_update.items() if k in q_keys
+        }
 
         remove_keys: list[str] = []
         for data_item in filtered_data:
@@ -231,10 +233,16 @@ class SmartModule(Module):
 
             filtered_data.pop(key)
 
-        if len(filtered_data) == 1 and not remove_keys:
-            return next(iter(filtered_data.values()))
+        # After filtering, remaining values are dicts (SmartErrorCode removed
+        # above or raised as DeviceError for required keys).
+        result: dict[str, Any] = {
+            k: v for k, v in filtered_data.items() if isinstance(v, dict)
+        }
 
-        return filtered_data
+        if len(result) == 1 and not remove_keys:
+            return next(iter(result.values()))
+
+        return result
 
     @property
     def supported_version(self) -> int:

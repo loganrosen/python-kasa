@@ -9,6 +9,7 @@ from typing import Any
 from ..device import DeviceInfo
 from ..device_type import DeviceType
 from ..deviceconfig import DeviceConfig
+from ..exceptions import KasaException
 from ..protocols.smartprotocol import SmartProtocol, _ChildProtocolWrapper
 from .smartdevice import ComponentsRaw, SmartDevice
 from .smartmodule import SmartModule
@@ -60,6 +61,8 @@ class SmartChildDevice(SmartDevice):
         this overrides the base implementation to call _get_device_info with
         info and components combined as they would be in _last_update.
         """
+        if self._components_raw is None:
+            raise KasaException("Components not available for child device")
         return self._get_device_info(
             {
                 "get_device_info": self._info,

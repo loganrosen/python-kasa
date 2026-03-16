@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from ..device import DeviceInfo, WifiNetwork
 from ..device_type import DeviceType
 from ..deviceconfig import DeviceConfig
-from ..exceptions import AuthenticationError, DeviceError, KasaException
+from ..exceptions import AuthenticationError, DeviceError, KasaException, SmartErrorCode
 from ..module import Module
 from ..protocols import SmartProtocol
 from ..protocols.smartcamprotocol import _ChildCameraProtocolWrapper
@@ -111,8 +111,15 @@ class SmartCamDevice(SmartDevice):
         if child_info := self._try_get_response(
             self._last_update, "getChildDeviceList", {}
         ):
+            child_comp_list = self._last_update[
+                "getChildDeviceComponentList"
+            ]
+            if isinstance(child_comp_list, SmartErrorCode):
+                raise KasaException(
+                    f"getChildDeviceComponentList failed: {child_comp_list}"
+                )
             changed = await self._create_delete_children(
-                child_info, self._last_update["getChildDeviceComponentList"]
+                child_info, child_comp_list
             )
 
             for info in child_info["child_device_list"]:

@@ -42,6 +42,9 @@ _LOGGER = logging.getLogger(__name__)
 NON_HUB_PARENT_ONLY_MODULES = [DeviceModule, Time, Firmware, Cloud]
 
 ComponentsRaw: TypeAlias = dict[str, list[dict[str, int | str]]]
+# Values in _last_update are either successful query responses (dicts) or
+# SmartErrorCode when a query failed during modular update.
+SmartLastUpdate: TypeAlias = dict[str, dict[str, Any] | SmartErrorCode]
 
 
 # Device must go last as the other interfaces also inherit Device
@@ -64,6 +67,7 @@ class SmartDevice(Device):
         )
         super().__init__(host=host, config=config, protocol=_protocol)
         self.protocol: SmartProtocol
+        self._last_update: SmartLastUpdate = {}
         self._components_raw: ComponentsRaw | None = None
         self._components: dict[str, int] = {}
         self._state_information: dict[str, Any] = {}
@@ -240,8 +244,15 @@ class SmartDevice(Device):
         if child_info := self._try_get_response(
             self._last_update, "get_child_device_list", {}
         ):
+            child_comp_list = self._last_update[
+                "get_child_device_component_list"
+            ]
+            if isinstance(child_comp_list, SmartErrorCode):
+                raise KasaException(
+                    f"get_child_device_component_list failed: {child_comp_list}"
+                )
             changed = await self._create_delete_children(
-                child_info, self._last_update["get_child_device_component_list"]
+                child_info, child_comp_list
             )
 
             for info in child_info["child_device_list"]:
@@ -370,7 +381,7 @@ class SmartDevice(Device):
         first_update: bool,
         module_names: str,
         requests: dict[str, Any],
-    ) -> dict[str, Any]:
+    ) -> SmartLastUpdate:
         """Handle an error on calling module update.
 
         Will try to call all modules individually
@@ -891,11 +902,20 @@ class SmartDevice(Device):
 
     @staticmethod
     def _get_device_info(
-        info: dict[str, Any], discovery_info: dict[str, Any] | None
+        info: SmartLastUpdate, discovery_info: dict[str, Any] | None
     ) -> DeviceInfo:
         """Get model information for a device."""
         di = info["get_device_info"]
-        components = [comp["id"] for comp in info["component_nego"]["component_list"]]
+        if isinstance(di, SmartErrorCode):
+            raise KasaException(
+                f"get_device_info failed with error: {di}"
+            )
+        cn = info["component_nego"]
+        if isinstance(cn, SmartErrorCode):
+            raise KasaException(
+                f"component_nego failed with error: {cn}"
+            )
+        components = [comp["id"] for comp in cn["component_list"]]
 
         # Get model/region info
         short_name = di["model"]
